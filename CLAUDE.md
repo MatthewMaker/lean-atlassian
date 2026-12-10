@@ -17,11 +17,14 @@ tests/offers.sh                # SessionStart: one-time offers fire once, under 
 tests/approve-operations.sh    # PreToolUse: only listed, never fenced, never destructive
 tests/check-write-echo.sh      # PostToolUse: silent write failures flagged, applied writes left alone
 tests/manifest-invariants.sh   # manifest structure; version declared exactly once
+tests/mutants.sh               # each hook test fails against a broken hook
 shellcheck plugins/*/hooks/*.sh tests/*.sh   # .shellcheckrc makes it follow lib.sh
 claude plugin validate .       # schema; runs unauthenticated
 ```
 
-CI runs all seven on every PR. On `main`, a `release` job then tags and
+CI runs all eight on every PR, the hook tests on Ubuntu, macOS (again under
+`/bin/bash` 3.2) and Windows Git Bash. Tests call `jq -b` like the hooks do:
+native Windows `jq.exe` writes CRLF otherwise. On `main`, a `release` job then tags and
 releases the `plugin.json` version if it isn't tagged yet, using its CHANGELOG
 section as the notes. `manifest-invariants.sh` fails unless the newest
 `## [x.y.z]` CHANGELOG heading equals that version, so a release is a version
@@ -50,7 +53,7 @@ The settings cascade lives once, in `lib.sh::resolve_settings`. The
 ```
 .claude-plugin/marketplace.json          # catalog entry
 .github/workflows/ci.yml
-tests/{hook-cascade,offers,approve-operations,check-write-echo,manifest-invariants}.sh
+tests/{hook-cascade,offers,approve-operations,check-write-echo,manifest-invariants,mutants}.sh
 .shellcheckrc
 plugins/lean-atlassian/
   .claude-plugin/plugin.json             # plugin manifest
@@ -59,6 +62,7 @@ plugins/lean-atlassian/
   hooks/load-atlassian-config.sh         # SessionStart: settings + offers; SubagentStart: settings
   hooks/approve-listed-operations.sh     # PreToolUse: per-operation approval
   hooks/check-write-echo.sh              # PostToolUse: flags Jira writes that dropped a field
+  hooks/mcp-parameters.json              # snapshot of the live create/edit parameters
   commands/{jira,confluence}.md
   skills/atlassian-mediation/SKILL.md    # reads; references/jira-writes.md for writes
   agents/atlassian-researcher.md
@@ -156,6 +160,13 @@ through `executeRead`/`executeWrite`/`executeDestructive` with a top-level
   returned issue with the request. Its test fixtures are trimmed copies of
   live repros from 2026-11-19; add one there when a new silent
   shape turns up.
+- `hooks/mcp-parameters.json` snapshots `createJiraIssue`'s and
+  `editJiraIssue`'s top-level parameters and types from the live server; the
+  hook's unknown-parameter check reads it. CI can't reach the authenticated
+  server, so refresh it by hand: in a session with the connector, load both
+  tools' schemas (ToolSearch `select:`), rewrite the file from them with
+  today's `captured` date, and read the diff. A changed parameter or type
+  means the docs above and `references/jira-writes.md` need a look too.
 - `getConfluenceContent` returns HTML unless `content_format: "markdown"` is
   passed, and only a summary unless `detail` says otherwise.
 

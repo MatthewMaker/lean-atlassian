@@ -223,11 +223,13 @@ tests/offers.sh                # SessionStart hook: one-time offers fire once, u
 tests/approve-operations.sh    # PreToolUse hook: only listed, never fenced, never destructive
 tests/check-write-echo.sh      # PostToolUse hook: silent write failures flagged, applied writes left alone
 tests/manifest-invariants.sh   # manifest structure; version declared exactly once
+tests/mutants.sh               # each hook test fails against a broken hook
 shellcheck plugins/*/hooks/*.sh tests/*.sh
 claude plugin validate .
 ```
 
-CI runs all seven on every pull request.
+CI runs all eight on every pull request, and runs the hook tests on Linux,
+macOS (also under its bundled bash 3.2) and Windows (Git Bash).
 
 To release, bump `version` in `plugins/lean-atlassian/.claude-plugin/plugin.json`
 and rename the CHANGELOG's `[Unreleased]` entries to a matching

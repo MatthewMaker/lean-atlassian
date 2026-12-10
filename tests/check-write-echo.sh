@@ -18,7 +18,7 @@ HOOK="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/plugins/lean-atlassian/ho
 
 failures=0
 ME="712020:aaaaaaaa-1111-2222-3333-444444444444"
-ME_OBJ="{\"accountId\": \"$ME\", \"displayName\": \"Alice Smith\", \"emailAddress\": \"alice@example.com\"}"
+ME_OBJ='{"accountId": "'"$ME"'", "displayName": "Alice Smith", "emailAddress": "alice@example.com"}'
 
 # Build a PostToolUse payload: TOOL, its INPUT, and the returned issue's
 # FIELDS (merged over empty defaults). AGE is how many seconds ago the issue
@@ -26,7 +26,7 @@ ME_OBJ="{\"accountId\": \"$ME\", \"displayName\": \"Alice Smith\", \"emailAddres
 # does for a US Central site.
 payload() {
     local tool="$1" input="$2" fields="${3:-"{}"}" age="${4:-5}" zone="${5:-utc}"
-    jq -nc --arg t "mcp__claude_ai_Atlassian_MCP__$tool" --argjson in "$input" \
+    jq -b -nc --arg t "mcp__claude_ai_Atlassian_MCP__$tool" --argjson in "$input" \
         --argjson f "$fields" --argjson age "$age" --arg zone "$zone" '
         ((now - $age) | floor) as $u
         | (if $zone == "cst" then ($u - 21600 | strftime("%Y-%m-%dT%H:%M:%S.123-0600"))
@@ -43,7 +43,7 @@ run() {
     local label="$1" out err
     err="$(mktemp)"
     out="$("$HOOK" 2>"$err")"
-    if [[ -s "$err" ]] || ! printf '%s' "$out" | jq -e . >/dev/null 2>&1; then
+    if [[ -s "$err" ]] || ! printf '%s' "$out" | jq -b -e . >/dev/null 2>&1; then
         echo "FAIL [$label]: emitted invalid JSON or stderr:" >&2
         printf '%s\n' "$out" >&2; cat "$err" >&2; rm -f "$err"
         return 1
@@ -57,8 +57,8 @@ expect_note() {
     local label="$1" input="$2"; shift 2
     local out ctx p
     out="$(printf '%s' "$input" | run "$label")" || { failures=$((failures + 1)); return; }
-    ctx="$(printf '%s' "$out" | jq -r '.hookSpecificOutput.additionalContext // empty')"
-    if [[ -z "$ctx" || "$(printf '%s' "$out" | jq -r '.hookSpecificOutput.hookEventName')" != PostToolUse ]]; then
+    ctx="$(printf '%s' "$out" | jq -b -r '.hookSpecificOutput.additionalContext // empty')"
+    if [[ -z "$ctx" || "$(printf '%s' "$out" | jq -b -r '.hookSpecificOutput.hookEventName')" != PostToolUse ]]; then
         echo "FAIL [$label]: expected a PostToolUse note, got: $out"
         failures=$((failures + 1)); return
     fi
@@ -74,7 +74,7 @@ expect_note() {
 expect_silent() {
     local label="$1" input="$2" out
     out="$(printf '%s' "$input" | run "$label")" || { failures=$((failures + 1)); return; }
-    if [[ "$(printf '%s' "$out" | jq -c .)" != "{}" ]]; then
+    if [[ "$(printf '%s' "$out" | jq -b -c .)" != "{}" ]]; then
         echo "FAIL [$label]: expected {}, got: $out"
         failures=$((failures + 1))
     fi
@@ -85,13 +85,13 @@ expect_silent() {
 # The bare string under `fields` left the assignee null,
 # and `updated` didn't move.
 expect_note "edit: bare-string assignee in fields" \
-    "$(payload editJiraIssue "{\"issueIdOrKey\": \"PROJ-1\", \"fields\": {\"assignee\": \"$ME\"}}" '{}' 600 cst)" \
+    "$(payload editJiraIssue '{"issueIdOrKey": "PROJ-1", "fields": {"assignee": "'"$ME"'"}}' '{}' 600 cst)" \
     "assignee: asked for $ME, but it is unset" '{"accountId": "…"}'
 
 # The same with a valid field alongside: labels saved and `updated` moved, so
 # only the echo comparison catches the assignee.
 expect_note "edit: bare-string assignee next to a field that saved" \
-    "$(payload editJiraIssue "{\"issueIdOrKey\": \"PROJ-1\", \"fields\": {\"assignee\": \"$ME\", \"labels\": [\"x\"]}}" '{"labels": ["x"]}' 2)" \
+    "$(payload editJiraIssue '{"issueIdOrKey": "PROJ-1", "fields": {"assignee": "'"$ME"'", "labels": ["x"]}}' '{"labels": ["x"]}' 2)" \
     "assignee: asked for $ME"
 
 # camelCase `additionalFields` dropped whole.
@@ -124,7 +124,7 @@ expect_note "create: labels by key in fields list not applied" \
     "$(payload createJiraIssue '{"projectKey": "PROJ", "summary": "s", "issueType": "Task", "fields": [{"key": "labels", "value": ["x"]}]}')" \
     "labels: x missing"
 expect_note "create: {id} assignee not applied" \
-    "$(payload createJiraIssue "{\"projectKey\": \"PROJ\", \"summary\": \"s\", \"issueType\": \"Task\", \"assignee\": {\"id\": \"$ME\"}}")" \
+    "$(payload createJiraIssue '{"projectKey": "PROJ", "summary": "s", "issueType": "Task", "assignee": {"id": "'"$ME"'"}}')" \
     "assignee: asked for $ME, but it is unset" "fix it with editJiraIssue" '{"accountId": "…"}'
 
 # A field the response doesn't echo, on an edit that changed nothing.
@@ -136,22 +136,22 @@ expect_note "edit: -0600 offset parsed" \
     "no change recorded" "Story Points"
 
 expect_note "edit: clearing the assignee didn't" \
-    "$(payload editJiraIssue '{"issueIdOrKey": "PROJ-1", "fields": {"assignee": null}}' "{\"assignee\": $ME_OBJ}")" \
+    "$(payload editJiraIssue '{"issueIdOrKey": "PROJ-1", "fields": {"assignee": null}}' '{"assignee": '"$ME_OBJ"'}')" \
     "asked to clear it, but it is Alice Smith"
 
 # --- Writes that applied ---------------------------------------------------------
 
 expect_silent "edit: object-form assignee" \
-    "$(payload editJiraIssue "{\"issueIdOrKey\": \"PROJ-1\", \"fields\": {\"assignee\": {\"accountId\": \"$ME\"}}}" "{\"assignee\": $ME_OBJ}")"
+    "$(payload editJiraIssue '{"issueIdOrKey": "PROJ-1", "fields": {"assignee": {"accountId": "'"$ME"'"}}}' '{"assignee": '"$ME_OBJ"'}')"
 expect_silent "edit: bare string in additional_fields" \
-    "$(payload editJiraIssue "{\"issueIdOrKey\": \"PROJ-1\", \"additional_fields\": {\"assignee\": \"$ME\"}}" "{\"assignee\": $ME_OBJ}")"
+    "$(payload editJiraIssue '{"issueIdOrKey": "PROJ-1", "additional_fields": {"assignee": "'"$ME"'"}}' '{"assignee": '"$ME_OBJ"'}')"
 expect_silent "edit: assignee by email" \
-    "$(payload editJiraIssue '{"issueIdOrKey": "PROJ-1", "additional_fields": {"assignee": "ALICE@example.com"}}' "{\"assignee\": $ME_OBJ}")"
+    "$(payload editJiraIssue '{"issueIdOrKey": "PROJ-1", "additional_fields": {"assignee": "ALICE@example.com"}}' '{"assignee": '"$ME_OBJ"'}')"
 expect_silent "create: everything in its place" \
-    "$(payload createJiraIssue "{\"projectKey\": \"PROJ\", \"summary\": \"s\", \"issueType\": \"Task\", \"assignee\": {\"id\": \"$ME\"}, \"labels\": [\"a\"], \"priority\": \"High\", \"assignToSprint\": \"active\", \"fields\": [{\"name\": \"Components\", \"value\": [{\"name\": \"server\"}]}, {\"id\": \"customfield_10010\", \"value\": 3}]}" \
-        "{\"assignee\": $ME_OBJ, \"labels\": [\"a\"], \"priority\": {\"name\": \"High\"}, \"components\": [{\"name\": \"Server\"}]}")"
+    "$(payload createJiraIssue '{"projectKey": "PROJ", "summary": "s", "issueType": "Task", "assignee": {"id": "'"$ME"'"}, "labels": ["a"], "priority": "High", "assignToSprint": "active", "fields": [{"name": "Components", "value": [{"name": "server"}]}, {"id": "customfield_10010", "value": 3}]}' \
+        '{"assignee": '"$ME_OBJ"', "labels": ["a"], "priority": {"name": "High"}, "components": [{"name": "Server"}]}')"
 expect_silent "create: assignee by name" \
-    "$(payload createJiraIssue '{"projectKey": "PROJ", "summary": "s", "issueType": "Task", "assignee": {"name": "alice@example.com"}}' "{\"assignee\": $ME_OBJ}")"
+    "$(payload createJiraIssue '{"projectKey": "PROJ", "summary": "s", "issueType": "Task", "assignee": {"name": "alice@example.com"}}' '{"assignee": '"$ME_OBJ"'}')"
 expect_silent "edit: non-echoed field, updated just now" \
     "$(payload editJiraIssue '{"issueIdOrKey": "PROJ-1", "fields": {"customfield_10010": 3}}' '{}' 3)"
 expect_silent "edit: echoed field already held the value" \
@@ -162,20 +162,56 @@ expect_silent "edit: rank only" \
 # --- Payloads the hook must leave alone -----------------------------------------
 
 expect_silent "response as MCP content blocks" \
-    "$(payload editJiraIssue "{\"issueIdOrKey\": \"PROJ-1\", \"fields\": {\"assignee\": {\"accountId\": \"$ME\"}}}" "{\"assignee\": $ME_OBJ}" \
-        | jq -c '.tool_response = [{type: "text", text: .tool_response}]')"
+    "$(payload editJiraIssue '{"issueIdOrKey": "PROJ-1", "fields": {"assignee": {"accountId": "'"$ME"'"}}}' '{"assignee": '"$ME_OBJ"'}' \
+        | jq -b -c '.tool_response = [{type: "text", text: .tool_response}]')"
 expect_note "content blocks still compared" \
-    "$(payload editJiraIssue "{\"issueIdOrKey\": \"PROJ-1\", \"fields\": {\"assignee\": \"$ME\"}}" \
-        | jq -c '.tool_response = [{type: "text", text: .tool_response}]')" \
+    "$(payload editJiraIssue '{"issueIdOrKey": "PROJ-1", "fields": {"assignee": "'"$ME"'"}}' \
+        | jq -b -c '.tool_response = [{type: "text", text: .tool_response}]')" \
     "assignee: asked for"
 expect_silent "error response" \
-    "$(payload createJiraIssue '{"additionalFields": {}}' | jq -c '.tool_response = ({data: {error: "TRANSITION_FAILED"}} | tojson)')"
+    "$(payload createJiraIssue '{"additionalFields": {}}' | jq -b -c '.tool_response = ({data: {error: "TRANSITION_FAILED"}} | tojson)')"
 expect_silent "response not JSON" \
-    "$(payload createJiraIssue '{"additionalFields": {}}' | jq -c '.tool_response = "Error: something broke"')"
+    "$(payload createJiraIssue '{"additionalFields": {}}' | jq -b -c '.tool_response = "Error: something broke"')"
 expect_silent "other tool" \
     "$(payload transitionJiraIssue '{"fields": {"resolution": "x"}}')"
 expect_silent "stdin not JSON" "not json at all"
 expect_silent "empty stdin" ""
+
+# --- Schema snapshot --------------------------------------------------------------
+# mcp-parameters.json is the hook's only list of each tool's parameters.
+
+SNAPSHOT="$(dirname "$HOOK")/mcp-parameters.json"
+if ! jq -b -e '
+    (.captured | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))
+    and ([.tools.createJiraIssue, .tools.editJiraIssue]
+         | all(type == "object" and has("cloudId")
+               and all(.[]; IN("string", "object", "array", "integer", "number", "boolean"))))
+    ' "$SNAPSHOT" >/dev/null 2>&1; then
+    echo "FAIL [snapshot]: $SNAPSHOT lacks a captured date or a tool, or has a non-type value"
+    failures=$((failures + 1))
+fi
+
+# Every parameter in the snapshot is accepted. Null values keep the echo
+# checks quiet, so only an unknown-parameter note could break the silence.
+for op in createJiraIssue editJiraIssue; do
+    expect_silent "$op: every snapshot parameter accepted" \
+        "$(payload "$op" "$(jq -b -c --arg op "$op" '.tools[$op] | map_values(null)' "$SNAPSHOT")")"
+done
+
+# Without a readable snapshot the unknown check is skipped; echo still runs.
+nosnap="$(mktemp -d)"
+cp "$HOOK" "$nosnap/"
+for state in missing corrupt; do
+    [[ "$state" == corrupt ]] && echo 'not json' >"$nosnap/mcp-parameters.json"
+    out="$(payload createJiraIssue '{"projectKey": "PROJ", "summary": "s", "issueType": "Task", "additional_fields": {"components": [{"name": "Server"}]}}' \
+        | HOOK="$nosnap/check-write-echo.sh" run "snapshot $state")" || { failures=$((failures + 1)); continue; }
+    ctx="$(jq -b -r '.hookSpecificOutput.additionalContext // empty' <<<"$out")"
+    if [[ "$ctx" != *"components: server missing"* || "$ctx" == *"no parameter"* ]]; then
+        echo "FAIL [snapshot $state]: expected the echo note without an unknown-parameter line, got: $out"
+        failures=$((failures + 1))
+    fi
+done
+rm -rf "$nosnap"
 
 if (( failures )); then
     echo "$failures check-write-echo test(s) failed"

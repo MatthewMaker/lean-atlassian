@@ -26,7 +26,7 @@ RUNNER=mcp__claude_ai_Atlassian_MCP
 # Feed the hook a PreToolUse payload for one tool + operation; echo its stdout.
 run_hook() {
     local tool="$1" op="$2"
-    jq -nc --arg t "$tool" --arg o "$op" \
+    jq -b -nc --arg t "$tool" --arg o "$op" \
         '{hook_event_name: "PreToolUse", tool_name: $t, tool_input: {name: $o, cloudId: "x", inputs: {}}}' \
         | CLAUDE_PROJECT_DIR="$SB/proj" CLAUDE_CONFIG_DIR="$SB/cfg" CLAUDE_PLUGIN_DATA="$SB/data" "$HOOK"
 }
@@ -44,13 +44,13 @@ write_list() {
 expect() {
     local want="$1" label="$2" tool="$3" op="$4" out got
     out="$(run_hook "$tool" "$op")"
-    if ! printf '%s' "$out" | jq -e . >/dev/null 2>&1; then
+    if ! printf '%s' "$out" | jq -b -e . >/dev/null 2>&1; then
         echo "FAIL [$label]: emitted invalid JSON:"; printf '%s\n' "$out"
         failures=$((failures + 1)); return
     fi
-    if [[ "$(printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecision // "none"')" == allow ]]; then
+    if [[ "$(printf '%s' "$out" | jq -b -r '.hookSpecificOutput.permissionDecision // "none"')" == allow ]]; then
         got=allow
-    elif [[ "$(printf '%s' "$out" | jq -c .)" == "{}" ]]; then
+    elif [[ "$(printf '%s' "$out" | jq -b -c .)" == "{}" ]]; then
         got=pass
     else
         echo "FAIL [$label]: neither allow nor {}:"; printf '%s\n' "$out"
@@ -125,7 +125,7 @@ done
 
 # 10. Garbage on stdin is not an error.
 out="$(printf 'not json' | CLAUDE_CONFIG_DIR="$SB/cfg" "$HOOK")"
-if [[ "$(printf '%s' "$out" | jq -c . 2>/dev/null)" == "{}" ]]; then
+if [[ "$(printf '%s' "$out" | jq -b -c . 2>/dev/null)" == "{}" ]]; then
     echo "ok   [unparseable input -> {}]"
 else
     echo "FAIL [unparseable input]: got $out"; failures=$((failures + 1))
@@ -146,10 +146,10 @@ EOF
 chmod +x "$SB/shim/jq"
 rm -f "$SB/cfg"/*.md
 write_list "$SB/cfg/lean-atlassian.local.md" '- createJiraIssueLink'
-out="$(jq -nc --arg t "${RUNNER}__executeWrite" \
+out="$(jq -b -nc --arg t "${RUNNER}__executeWrite" \
         '{hook_event_name: "PreToolUse", tool_name: $t, tool_input: {name: "createJiraIssueLink", cloudId: "x", inputs: {}}}' \
     | PATH="$SB/shim:$PATH" CLAUDE_PROJECT_DIR="$SB/proj" CLAUDE_CONFIG_DIR="$SB/cfg" CLAUDE_PLUGIN_DATA="$SB/data" "$HOOK")"
-if [[ "$(printf '%s' "$out" | jq -r '.hookSpecificOutput.permissionDecision // "none"' 2>/dev/null)" == allow ]]; then
+if [[ "$(printf '%s' "$out" | jq -b -r '.hookSpecificOutput.permissionDecision // "none"' 2>/dev/null)" == allow ]]; then
     echo "ok   [CRLF jq (Windows) still approves a listed op]"
 else
     echo "FAIL [CRLF jq (Windows)]: got $out"; failures=$((failures + 1))

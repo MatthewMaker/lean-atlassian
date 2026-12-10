@@ -12,13 +12,25 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Hooks run on users' machines, so the tests run on all three platforms:
+  # Windows under Git Bash with native jq.exe, which writes CRLF; macOS with
+  # BSD userland.
   shell:
-    name: Hook script
-    runs-on: ubuntu-latest
+    name: Hook script (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
 
+      # Lint output doesn't vary by platform.
       - name: shellcheck
+        if: runner.os == 'Linux'
         run: shellcheck plugins/*/hooks/*.sh tests/*.sh
 
       - name: Parse check
@@ -40,6 +52,21 @@ jobs:
       # Silent write failures seen on the live server, and writes that applied.
       - name: Write echo tests
         run: tests/check-write-echo.sh
+
+      # A suite that still passes against a broken hook isn't testing it.
+      - name: Tests catch broken hooks
+        run: tests/mutants.sh
+
+      # macOS ships bash 3.2 as /bin/bash, which is what `env bash` finds on a
+      # machine without a newer one. Putting /bin first makes every `env bash`
+      # in the hooks and tests resolve to it.
+      - name: Hook tests under macOS's bash 3.2
+        if: runner.os == 'macOS'
+        run: |
+          PATH="/bin:$PATH" bash --version | head -1
+          for t in tests/hook-cascade.sh tests/offers.sh tests/approve-operations.sh tests/check-write-echo.sh; do
+            PATH="/bin:$PATH" "$t" || exit 1
+          done
 
   manifests:
     name: Manifests

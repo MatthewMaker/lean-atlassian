@@ -23,20 +23,20 @@ MARKET=.claude-plugin/marketplace.json
 
 # 1. Every tracked JSON file must parse.
 while IFS= read -r f; do
-    jq -e . "$f" >/dev/null 2>&1 || fail "$f is not valid JSON"
+    jq -b -e . "$f" >/dev/null 2>&1 || fail "$f is not valid JSON"
 done < <(git ls-files '*.json')
 ok "all tracked JSON parses"
 
 # 2. Marketplace-level required fields.
 for field in name owner plugins; do
-    [[ "$(jq -r "has(\"$field\")" "$MARKET")" == true ]] || fail "$MARKET missing '$field'"
+    [[ "$(jq -b -r "has(\"$field\")" "$MARKET")" == true ]] || fail "$MARKET missing '$field'"
 done
-[[ "$(jq -r '.owner | has("name")' "$MARKET")" == true ]] || fail "$MARKET owner missing 'name'"
+[[ "$(jq -b -r '.owner | has("name")' "$MARKET")" == true ]] || fail "$MARKET owner missing 'name'"
 ok "marketplace required fields present"
 
 # 3. Marketplace name should be lowercase kebab-case, matching how every other
 #    marketplace is registered (users type it in `/plugin install x@<name>`).
-name="$(jq -r .name "$MARKET")"
+name="$(jq -b -r .name "$MARKET")"
 [[ "$name" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || fail "marketplace name '$name' is not kebab-case"
 ok "marketplace name is kebab-case"
 
@@ -52,13 +52,13 @@ while IFS=$'\t' read -r pname psource phasver; do
         [[ "$phasver" == false ]] \
             || fail "plugin '$pname' declares 'version' in $MARKET; plugin.json owns it"
         if [[ -f "$manifest" ]]; then
-            [[ "$(jq -r 'has("version")' "$manifest")" == true ]] \
+            [[ "$(jq -b -r 'has("version")' "$manifest")" == true ]] \
                 || fail "$manifest declares no version"
-            [[ "$(jq -r .name "$manifest")" == "$pname" ]] \
+            [[ "$(jq -b -r .name "$manifest")" == "$pname" ]] \
                 || fail "$manifest name disagrees with the marketplace entry '$pname'"
         fi
     fi
-done < <(jq -r '.plugins[] | [.name, (.source|tostring), (has("version"))] | @tsv' "$MARKET")
+done < <(jq -b -r '.plugins[] | [.name, (.source|tostring), (has("version"))] | @tsv' "$MARKET")
 ok "plugin entries resolve, names agree, version declared once"
 
 # 5. No stray version declarations anywhere else (a third copy in SKILL.md
@@ -73,7 +73,7 @@ ok "no stray version declarations in Markdown"
 #    section as the release notes, so the two must agree before a merge to main.
 if [[ -f CHANGELOG.md ]]; then
     while IFS= read -r manifest; do
-        v="$(jq -r '.version // empty' "$manifest")"
+        v="$(jq -b -r '.version // empty' "$manifest")"
         [[ -n "$v" ]] || continue
         top="$(sed -nE 's/^## \[([0-9][^]]*)\].*/\1/p' CHANGELOG.md | head -1)"
         [[ "$top" == "$v" ]] \
@@ -100,8 +100,8 @@ while IFS= read -r hookfile; do
         [[ -x "$root/$rel" ]] || { fail "hook command not executable: $root/$rel"; continue; }
         out="$(CLAUDE_PLUGIN_ROOT="$SPACED" CLAUDE_CONFIG_DIR="$SPACED/none" CLAUDE_PROJECT_DIR="$SPACED/none" \
             sh -c "$cmd" </dev/null 2>/dev/null)"
-        jq -e . >/dev/null 2>&1 <<<"$out" || fail "hook command didn't run from a path with a space: $cmd"
-    done < <(jq -r '.. | objects | select(.type=="command") | .command' "$hookfile")
+        jq -b -e . >/dev/null 2>&1 <<<"$out" || fail "hook command didn't run from a path with a space: $cmd"
+    done < <(jq -b -r '.. | objects | select(.type=="command") | .command' "$hookfile")
 done < <(git ls-files '*/hooks/hooks.json')
 ok "hook commands exist, are executable, and run from a path with a space"
 
