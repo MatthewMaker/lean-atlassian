@@ -21,22 +21,28 @@ with that field unset.
 |-------|---------------|
 | `summary`, `description`, `projectKey`, `parent` | own top-level parameters |
 | issue type | top-level `issueType`, by name (`"Task"`, `"Bug"`) |
-| assignee | top-level `assignee`, a bare accountId string |
+| assignee | top-level `assignee`, an object: `{"id": "<accountId>"}`, or `{"name": "<email or display name>"}` |
 | `priority` | top-level, by name (`"High"`) |
 | `labels` | top-level, a list of strings |
 | sprint | top-level `assignToSprint`, the numeric sprint id as a string |
-| `components`, `fixVersions`, `customfield_*`, anything else | inside `additional_fields` |
+| `components`, `fixVersions`, `customfield_*`, anything else | the `fields` list |
 
-`additional_fields` is **snake_case**. Keyed by `customfield_*` id or a system
-field, it takes the raw Jira shape:
+On `createJiraIssue`, `fields` is a **list** of entries, each with one
+selector — `name` (display name), `id`, or `key` — and a `value`. The server
+resolves names and option values, so no field lookup is needed first:
 
 ```json
-{"components": [{"name": "Frontend"}], "customfield_10010": 8}
+[{"name": "Components", "value": [{"name": "Frontend"}]},
+ {"id": "customfield_10010", "value": 8}]
 ```
 
-`editJiraIssue` takes the same `additional_fields`, plus a **`fields`**
-parameter for raw Jira shapes, where assignee is an object rather than a bare
-accountId. It does not set the sprint at all (see **Sprint assignment**):
+`createJiraIssue` has no `additional_fields`; the server removed it, and an
+`additional_fields` sent there now goes the way of any unknown parameter.
+
+`editJiraIssue` is shaped differently. Its `fields` is an **object** of raw
+Jira shapes, where assignee is `{"accountId": …}`, and it also takes a
+snake_case `additional_fields` object keyed by field name or `customfield_*`
+id. It does not set the sprint at all (see **Sprint assignment**):
 
 ```json
 {"assignee": {"accountId": "…"}, "components": [{"name": "Frontend"}]}

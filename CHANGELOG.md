@@ -8,6 +8,24 @@ carried the version bump in `plugin.json`.
 
 ## [Unreleased]
 
+## [0.10.3] - 2026-12-10
+
+### Fixed
+
+- The Atlassian MCP server removed `additional_fields` from
+  `createJiraIssue`; fields with no top-level parameter now go in `fields`, a
+  list of `{name|id|key, value}` entries, and `assignee` is an object
+  (`{"id": …}` or `{"name": …}`). The write-echo hook no longer flags a
+  correct create's `fields` as an unknown parameter, flags `additional_fields`
+  on a create instead, compares values sent in the `fields` list, and reads
+  `id` on an assignee. Its unknown-parameter advice names the right
+  container for each tool.
+  `references/jira-writes.md` and `references/mcp-tools-reference.md`
+  describe the new create shape; `editJiraIssue` is unchanged.
+- `tests/check-write-echo.sh` counted a hook that emitted invalid JSON as a
+  pass: the failure was recorded inside a command substitution and lost. It
+  now fails, and also fails on anything the hook writes to stderr.
+
 ## [0.10.2] - 2026-11-27
 
 ### Changed

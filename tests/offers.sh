@@ -103,7 +103,7 @@ rm -rf "$SB/data"; mkdir -p "$SB/data" "$SB/proj/.git"
 write_settings "$GLOBAL_FILE"
 out="$(CLAUDE_PROJECT_DIR="$SB/proj" CLAUDE_CONFIG_DIR="$SB/cfg" CLAUDE_PLUGIN_DATA="$SB/data" "$HOOK" SubagentStart)"
 if jq -e . >/dev/null 2>&1 <<<"$out" \
-    && ! jq -r '.hookSpecificOutput.additionalContext' <<<"$out" | grep -qF 'One-time offer'; then
+    && ! grep -qF 'One-time offer' <<<"$(jq -r '.hookSpecificOutput.additionalContext' <<<"$out")"; then
     echo "ok   [SubagentStart -> no offer]"
 else
     echo "FAIL [SubagentStart -> no offer]: got $out"; failures=$((failures + 1))

@@ -14,9 +14,10 @@
 # Three checks, each reported as one line of the note:
 #
 #   echo      assignee, components, labels and priority, wherever in the input
-#             they were put (top level, `fields`, `additional_fields`, or a
-#             misspelled container such as `additionalFields`), must show up
-#             in the returned issue.
+#             they were put (top level, an object container such as edit's
+#             `fields` and `additional_fields` or a misspelled
+#             `additionalFields`, or an entry of create's `fields` list
+#             selected by name, id or key), must show up in the returned issue.
 #   unknown   a top-level parameter the tool doesn't have. The lists below are
 #             copied from the tools' schemas; a parameter Atlassian adds later
 #             gets a needless note until it's added here, never a block.
@@ -67,8 +68,8 @@ def requested($boxes; $name): [$boxes[] | select(has($name)) | .[$name]];
 def names: [(if type == "array" then .[] else . end) | (if type == "object" then .name else . end) | strings | lc];
 
 {
-  createJiraIssue: ["additional_fields", "assignToSprint", "assignee", "cloudId", "contentFormat",
-    "description", "issueType", "labels", "parent", "priority", "projectKey", "summary"],
+  createJiraIssue: ["assignToSprint", "assignee", "cloudId", "contentFormat", "description",
+    "fields", "issueType", "labels", "parent", "priority", "projectKey", "summary"],
   editJiraIssue: ["actionSource", "additional_fields", "cloudId", "contentFormat", "fields",
     "inlineFileCollection", "inlineFileId", "inlineFileName", "issueIdOrKey", "rankAfterIssue",
     "rankBeforeIssue", "rankCustomFieldId", "responseContentFormat"]
@@ -82,7 +83,12 @@ def names: [(if type == "array" then .[] else . end) | (if type == "object" then
   else
     $issue.key as $key
     | $issue.fields as $f
-    | ([$in] + [$in[] | objects]) as $boxes
+    # Objects that may hold a requested field: the input, every object in
+    # it, and each entry of a createJiraIssue `fields` list as
+    # {selector: value}.
+    | ([$in] + [$in[] | objects]
+       + [$in.fields | arrays | .[] | objects
+          | {((.name // .id // .key) | strings | lc): .value}]) as $boxes
 
     # echo: requested values that are not on the returned issue.
     | [
@@ -90,7 +96,7 @@ def names: [(if type == "array" then .[] else . end) | (if type == "object" then
            requested($boxes; "assignee")[]
            | (if . == null then null
               elif type == "string" then .
-              elif type == "object" then (.accountId // .emailAddress // .name // empty)
+              elif type == "object" then (.accountId // .id // .emailAddress // .name // empty)
               else empty end) as $want
            | $f.assignee as $got
            | if $want == null then
@@ -120,7 +126,10 @@ def names: [(if type == "array" then .[] else . end) | (if type == "object" then
     # unknown: top-level parameters the tool does not have.
     | (($in | keys) - $known[$op]) as $unknown
     | (if $unknown == [] then [] else
-         ["\($op) has no parameter \($unknown | map("`\(.)`") | join(", ")); the server drops unknown parameters without an error. Fields go inside `additional_fields`."]
+         ["\($op) has no parameter \($unknown | map("`\(.)`") | join(", ")); the server drops unknown parameters without an error. "
+          + (if $op == "createJiraIssue"
+             then "Fields with no top-level parameter go in the `fields` list, as {\"name\": …, \"value\": …} entries."
+             else "Fields go inside `additional_fields` or `fields`." end)]
        end) as $unk
 
     # unchanged: an edit of non-echoed fields that left `updated` behind.
@@ -144,7 +153,7 @@ def names: [(if type == "array" then .[] else . end) | (if type == "object" then
                then "\n\nThe issue exists: fix it with editJiraIssue, and do not create it again."
                else "\n\nRetry the edit with the field placement in references/jira-writes.md (atlassian-mediation skill)." end)
             + (if any($echo[]; startswith("assignee:"))
-               then " Under `fields`, assignee takes {\"accountId\": \"…\"}; under `additional_fields`, a bare accountId works."
+               then " In editJiraIssue, assignee under `fields` takes {\"accountId\": \"…\"}; under `additional_fields`, a bare accountId works."
                else "" end)
           )
         }
