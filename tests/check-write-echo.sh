@@ -37,14 +37,18 @@ payload() {
                 priority: {name: "Medium"}, updated: $updated} + $f)}]}} | tojson)}'
 }
 
-# Run the hook on stdin; fail on anything that isn't valid JSON.
+# Run the hook on stdin; fail on anything that isn't valid JSON or that
+# writes to stderr. Called in a subshell, so the caller counts the failure.
 run() {
-    local label="$1" out
-    out="$("$HOOK")"
-    if ! printf '%s' "$out" | jq -e . >/dev/null 2>&1; then
-        echo "FAIL [$label]: emitted invalid JSON:"; printf '%s\n' "$out"
-        failures=$((failures + 1)); return 1
+    local label="$1" out err
+    err="$(mktemp)"
+    out="$("$HOOK" 2>"$err")"
+    if [[ -s "$err" ]] || ! printf '%s' "$out" | jq -e . >/dev/null 2>&1; then
+        echo "FAIL [$label]: emitted invalid JSON or stderr:" >&2
+        printf '%s\n' "$out" >&2; cat "$err" >&2; rm -f "$err"
+        return 1
     fi
+    rm -f "$err"
     printf '%s' "$out"
 }
 
@@ -52,7 +56,7 @@ run() {
 expect_note() {
     local label="$1" input="$2"; shift 2
     local out ctx p
-    out="$(printf '%s' "$input" | run "$label")" || return
+    out="$(printf '%s' "$input" | run "$label")" || { failures=$((failures + 1)); return; }
     ctx="$(printf '%s' "$out" | jq -r '.hookSpecificOutput.additionalContext // empty')"
     if [[ -z "$ctx" || "$(printf '%s' "$out" | jq -r '.hookSpecificOutput.hookEventName')" != PostToolUse ]]; then
         echo "FAIL [$label]: expected a PostToolUse note, got: $out"
@@ -69,7 +73,7 @@ expect_note() {
 # Expect exactly `{}`.
 expect_silent() {
     local label="$1" input="$2" out
-    out="$(printf '%s' "$input" | run "$label")" || return
+    out="$(printf '%s' "$input" | run "$label")" || { failures=$((failures + 1)); return; }
     if [[ "$(printf '%s' "$out" | jq -c .)" != "{}" ]]; then
         echo "FAIL [$label]: expected {}, got: $out"
         failures=$((failures + 1))
@@ -100,9 +104,28 @@ expect_note "create: top-level components and customfield" \
     "$(payload createJiraIssue '{"projectKey": "PROJ", "summary": "s", "issueType": "Task", "components": [{"name": "Server"}], "customfield_10020": 875}')" \
     "components: server missing" "\`components\`, \`customfield_10020\`"
 
-expect_note "create: priority not applied" \
-    "$(payload createJiraIssue '{"projectKey": "PROJ", "summary": "s", "issueType": "Task", "additional_fields": {"priority": {"name": "High"}}}')" \
+# createJiraIssue lost `additional_fields` in a server update (issue 28);
+# fields with no top-level parameter now go in a `fields` list.
+expect_note "create: additional_fields no longer exists" \
+    "$(payload createJiraIssue '{"projectKey": "PROJ", "summary": "s", "issueType": "Task", "additional_fields": {"components": [{"name": "Server"}]}}')" \
+    "components: server missing" "no parameter \`additional_fields\`" "go in the \`fields\` list"
+
+# --- Drops inside create's `fields` list ----------------------------------------
+# Not live repros: no drop through the list has been seen yet. These pin that
+# the list's entries are compared at all, whichever selector they use.
+
+expect_note "create: priority by name in fields list not applied" \
+    "$(payload createJiraIssue '{"projectKey": "PROJ", "summary": "s", "issueType": "Task", "fields": [{"name": "Priority", "value": {"name": "High"}}]}')" \
     "priority: asked for high, but it is Medium"
+expect_note "create: components by id in fields list not applied" \
+    "$(payload createJiraIssue '{"projectKey": "PROJ", "summary": "s", "issueType": "Task", "fields": [{"id": "components", "value": ["Server"]}]}')" \
+    "components: server missing"
+expect_note "create: labels by key in fields list not applied" \
+    "$(payload createJiraIssue '{"projectKey": "PROJ", "summary": "s", "issueType": "Task", "fields": [{"key": "labels", "value": ["x"]}]}')" \
+    "labels: x missing"
+expect_note "create: {id} assignee not applied" \
+    "$(payload createJiraIssue "{\"projectKey\": \"PROJ\", \"summary\": \"s\", \"issueType\": \"Task\", \"assignee\": {\"id\": \"$ME\"}}")" \
+    "assignee: asked for $ME, but it is unset" "fix it with editJiraIssue" '{"accountId": "…"}'
 
 # A field the response doesn't echo, on an edit that changed nothing.
 expect_note "edit: non-echoed field, updated left behind" \
@@ -125,8 +148,10 @@ expect_silent "edit: bare string in additional_fields" \
 expect_silent "edit: assignee by email" \
     "$(payload editJiraIssue '{"issueIdOrKey": "PROJ-1", "additional_fields": {"assignee": "ALICE@example.com"}}' "{\"assignee\": $ME_OBJ}")"
 expect_silent "create: everything in its place" \
-    "$(payload createJiraIssue "{\"projectKey\": \"PROJ\", \"summary\": \"s\", \"issueType\": \"Task\", \"assignee\": \"$ME\", \"labels\": [\"a\"], \"priority\": \"High\", \"assignToSprint\": \"active\", \"additional_fields\": {\"components\": [{\"name\": \"server\"}]}}" \
+    "$(payload createJiraIssue "{\"projectKey\": \"PROJ\", \"summary\": \"s\", \"issueType\": \"Task\", \"assignee\": {\"id\": \"$ME\"}, \"labels\": [\"a\"], \"priority\": \"High\", \"assignToSprint\": \"active\", \"fields\": [{\"name\": \"Components\", \"value\": [{\"name\": \"server\"}]}, {\"id\": \"customfield_10010\", \"value\": 3}]}" \
         "{\"assignee\": $ME_OBJ, \"labels\": [\"a\"], \"priority\": {\"name\": \"High\"}, \"components\": [{\"name\": \"Server\"}]}")"
+expect_silent "create: assignee by name" \
+    "$(payload createJiraIssue '{"projectKey": "PROJ", "summary": "s", "issueType": "Task", "assignee": {"name": "alice@example.com"}}' "{\"assignee\": $ME_OBJ}")"
 expect_silent "edit: non-echoed field, updated just now" \
     "$(payload editJiraIssue '{"issueIdOrKey": "PROJ-1", "fields": {"customfield_10010": 3}}' '{}' 3)"
 expect_silent "edit: echoed field already held the value" \

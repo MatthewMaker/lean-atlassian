@@ -135,11 +135,12 @@ through `executeRead`/`executeWrite`/`executeDestructive` with a top-level
 - The server ignores unknown top-level params rather than rejecting them,
   despite its schemas declaring `additionalProperties: false`. A field in the
   wrong place is left unset with no error.
-- `createJiraIssue`: `issueType`, `assignee` (bare accountId), `priority`,
-  `labels`, `parent`, and `assignToSprint` are top-level;
-  components/fixVersions/`customfield_*` go inside snake_case
+- `createJiraIssue`: `issueType`, `assignee` (`{"id": accountId}` or
+  `{"name": …}`), `priority`, `labels`, `parent`, and `assignToSprint` are
+  top-level; components/fixVersions/`customfield_*` go in `fields`, a list of
+  `{name|id|key, value}` entries. It no longer has
   `additional_fields`.
-- `editJiraIssue`: the same `additional_fields`, or raw Jira shapes inside
+- `editJiraIssue`: a snake_case `additional_fields` object, or raw Jira shapes inside
   `fields`, assignee included: `fields.assignee` must be `{"accountId": …}`.
   A bare accountId there is ignored, though the tool description says it's
   accepted; under `additional_fields` it works. It doesn't move sprints or change status —
