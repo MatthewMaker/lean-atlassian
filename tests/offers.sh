@@ -29,10 +29,10 @@ failures=0
 offer() {
     local out
     out="$(CLAUDE_PROJECT_DIR="${PROJ-$SB/proj}" CLAUDE_CONFIG_DIR="$SB/cfg" CLAUDE_PLUGIN_DATA="${DATA-$SB/data}" "$HOOK")"
-    if ! jq -e . >/dev/null 2>&1 <<<"$out"; then
+    if ! jq -b -e . >/dev/null 2>&1 <<<"$out"; then
         echo "INVALID-JSON: $out"; return
     fi
-    jq -r '.hookSpecificOutput.additionalContext // ""' <<<"$out" | sed -n '/## One-time offer/,$p'
+    jq -b -r '.hookSpecificOutput.additionalContext // ""' <<<"$out" | sed -n '/## One-time offer/,$p'
 }
 
 # Write a configured settings file, optionally with an approval list.
@@ -102,8 +102,8 @@ expect_offer add "example file (fenced sample only) -> add"
 rm -rf "$SB/data"; mkdir -p "$SB/data" "$SB/proj/.git"
 write_settings "$GLOBAL_FILE"
 out="$(CLAUDE_PROJECT_DIR="$SB/proj" CLAUDE_CONFIG_DIR="$SB/cfg" CLAUDE_PLUGIN_DATA="$SB/data" "$HOOK" SubagentStart)"
-if jq -e . >/dev/null 2>&1 <<<"$out" \
-    && ! grep -qF 'One-time offer' <<<"$(jq -r '.hookSpecificOutput.additionalContext' <<<"$out")"; then
+if jq -b -e . >/dev/null 2>&1 <<<"$out" \
+    && ! grep -qF 'One-time offer' <<<"$(jq -b -r '.hookSpecificOutput.additionalContext' <<<"$out")"; then
     echo "ok   [SubagentStart -> no offer]"
 else
     echo "FAIL [SubagentStart -> no offer]: got $out"; failures=$((failures + 1))

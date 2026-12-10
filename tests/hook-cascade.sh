@@ -39,7 +39,7 @@ write_settings() {
 # Every emission must parse as JSON, no matter which branch produced it.
 assert_json() {
     local label="$1" out="$2"
-    if ! printf '%s' "$out" | jq -e . >/dev/null 2>&1; then
+    if ! printf '%s' "$out" | jq -b -e . >/dev/null 2>&1; then
         echo "FAIL [$label]: emitted invalid JSON:"; printf '%s\n' "$out"
         failures=$((failures + 1)); return 1
     fi
@@ -49,7 +49,7 @@ assert_json() {
 assert_silent() {
     local label="$1" out; out="$(run_hook)"
     assert_json "$label" "$out" || return
-    if [[ "$(printf '%s' "$out" | jq -c .)" != "{}" ]]; then
+    if [[ "$(printf '%s' "$out" | jq -b -c .)" != "{}" ]]; then
         echo "FAIL [$label]: expected {} but got:"; printf '%s\n' "$out"
         failures=$((failures + 1)); return
     fi
@@ -61,7 +61,7 @@ assert_resolves() {
     local label="$1" want_id="$2" want_src="${3:-}" out ctx
     out="$(run_hook)"
     assert_json "$label" "$out" || return
-    ctx="$(printf '%s' "$out" | jq -r '.hookSpecificOutput.additionalContext')"
+    ctx="$(printf '%s' "$out" | jq -b -r '.hookSpecificOutput.additionalContext')"
     if ! grep -qF -- "- cloud_id: $want_id" <<<"$ctx"; then
         echo "FAIL [$label]: expected cloud_id $want_id in:"; printf '%s\n' "$ctx"
         failures=$((failures + 1)); return
@@ -100,12 +100,12 @@ rm -f "$SB/proj/.claude"/*.md "$SB/cfg"/*.md
 write_settings "$SB/cfg/lean-atlassian.local.md" WITH-OPTIONALS \
     'account_id: "712020:abc"' 'project_key: "MYPROJ"'
 assert_resolves "optional scalars present" WITH-OPTIONALS
-out="$(run_hook)"; ctx="$(printf '%s' "$out" | jq -r '.hookSpecificOutput.additionalContext')"
+out="$(run_hook)"; ctx="$(printf '%s' "$out" | jq -b -r '.hookSpecificOutput.additionalContext')"
 for want in 'account_id: 712020:abc' 'project_key: MYPROJ'; do
     grep -qF -- "- $want" <<<"$ctx" || { echo "FAIL: missing $want"; failures=$((failures + 1)); }
 done
 write_settings "$SB/cfg/lean-atlassian.local.md" NO-OPTIONALS
-ctx="$(run_hook | jq -r '.hookSpecificOutput.additionalContext')"
+ctx="$(run_hook | jq -b -r '.hookSpecificOutput.additionalContext')"
 for absent in account_id project_key; do
     grep -qF -- "- $absent:" <<<"$ctx" && { echo "FAIL: $absent leaked when unset"; failures=$((failures + 1)); }
 done
@@ -120,7 +120,7 @@ write_settings "$SB/cfg/lean-atlassian.local.md" 'weird"id\with'
 assert_resolves 'quotes and backslashes stay valid JSON' 'weird"id\with'
 
 # 9. A configured session names the skill and carries the fallback rules.
-ctx="$(run_hook | jq -r '.hookSpecificOutput.additionalContext')"
+ctx="$(run_hook | jq -b -r '.hookSpecificOutput.additionalContext')"
 if grep -qF 'load the lean-atlassian:atlassian-mediation skill' <<<"$ctx" \
     && grep -qF 'content_format: markdown' <<<"$ctx"; then
     echo "ok   [skill pointer and fallback rules injected]"
@@ -133,7 +133,7 @@ fi
 write_settings "$SB/cfg/lean-atlassian.local.md" COMMENTED \
     'account_id: ""            # optional — your Jira accountId' \
     'project_key: MYPROJ   # optional — default project key'
-ctx="$(run_hook | jq -r '.hookSpecificOutput.additionalContext')"
+ctx="$(run_hook | jq -b -r '.hookSpecificOutput.additionalContext')"
 if grep -qF -- '- account_id:' <<<"$ctx"; then
     echo "FAIL [commented empty value]: account_id injected:"; grep -F -- '- account_id:' <<<"$ctx"
     failures=$((failures + 1))
@@ -151,7 +151,7 @@ fi
   printf -- '```yaml\n---\ncloud_id: "BODY"\naccount_id: "712020:body"\nproject_key: "BODY"\n---\n```\n'
 } > "$SB/cfg/lean-atlassian.local.md"
 assert_resolves "frontmatter wins over body sample" FRONT
-ctx="$(run_hook | jq -r '.hookSpecificOutput.additionalContext')"
+ctx="$(run_hook | jq -b -r '.hookSpecificOutput.additionalContext')"
 if grep -qE -- '- (account_id|project_key):' <<<"$ctx"; then
     echo "FAIL [body fields ignored]: leaked from the body:"; grep -E -- '- (account_id|project_key):' <<<"$ctx"
     failures=$((failures + 1))
@@ -163,13 +163,28 @@ assert_silent "no frontmatter -> {}"
 
 # 12. A project dir whose .claude IS the config dir (a session in $HOME) reads
 #     the file as global, not as a project file.
-write_settings "$SB/cfg/lean-atlassian.local.md" HOME-SESSION
-mkdir -p "$SB/home"; ln -s "$SB/cfg" "$SB/home/.claude"
-ctx="$(CLAUDE_PROJECT_DIR="$SB/home" CLAUDE_CONFIG_DIR="$SB/cfg" "$HOOK" | jq -r '.hookSpecificOutput.additionalContext')"
-if grep -qF -- "(loaded from $SB/cfg/lean-atlassian.local.md)" <<<"$ctx"; then
+#     Checked by the same path, and through a symlink where `ln -s` makes one:
+#     Git Bash copies the directory instead unless native symlinks are on, and
+#     a copy is rightly a project file.
+mkdir -p "$SB/home/.claude"
+write_settings "$SB/home/.claude/lean-atlassian.local.md" HOME-SESSION
+ctx="$(CLAUDE_PROJECT_DIR="$SB/home" CLAUDE_CONFIG_DIR="$SB/home/.claude" "$HOOK" | jq -b -r '.hookSpecificOutput.additionalContext')"
+if grep -qF -- "(loaded from $SB/home/.claude/lean-atlassian.local.md)" <<<"$ctx"; then
     echo "ok   [project .claude == config dir -> global]"
 else
     echo "FAIL [project .claude == config dir]: got:"; printf '%s\n' "$ctx"; failures=$((failures + 1))
+fi
+write_settings "$SB/cfg/lean-atlassian.local.md" HOME-SESSION
+mkdir -p "$SB/linked"; ln -s "$SB/cfg" "$SB/linked/.claude"
+if [[ -L "$SB/linked/.claude" ]]; then
+    ctx="$(CLAUDE_PROJECT_DIR="$SB/linked" CLAUDE_CONFIG_DIR="$SB/cfg" "$HOOK" | jq -b -r '.hookSpecificOutput.additionalContext')"
+    if grep -qF -- "(loaded from $SB/cfg/lean-atlassian.local.md)" <<<"$ctx"; then
+        echo "ok   [project .claude symlinked to config dir -> global]"
+    else
+        echo "FAIL [project .claude symlinked to config dir]: got:"; printf '%s\n' "$ctx"; failures=$((failures + 1))
+    fi
+else
+    echo "skip [project .claude symlinked to config dir]: ln -s made no symlink here"
 fi
 
 # 13. As the SubagentStart hook it emits that event, carries the settings, and
@@ -177,8 +192,8 @@ fi
 write_settings "$SB/cfg/lean-atlassian.local.md" SUBAGENT
 out="$(CLAUDE_PROJECT_DIR="$SB/proj" CLAUDE_CONFIG_DIR="$SB/cfg" "$HOOK" SubagentStart)"
 assert_json "subagent emission" "$out" && {
-    ctx="$(jq -r '.hookSpecificOutput.additionalContext' <<<"$out")"
-    if [[ "$(jq -r '.hookSpecificOutput.hookEventName' <<<"$out")" != SubagentStart ]]; then
+    ctx="$(jq -b -r '.hookSpecificOutput.additionalContext' <<<"$out")"
+    if [[ "$(jq -b -r '.hookSpecificOutput.hookEventName' <<<"$out")" != SubagentStart ]]; then
         echo "FAIL [subagent event name]: got $out"; failures=$((failures + 1))
     elif ! grep -qF -- '- cloud_id: SUBAGENT' <<<"$ctx"; then
         echo "FAIL [subagent settings]: missing cloud_id in:"; printf '%s\n' "$ctx"; failures=$((failures + 1))
@@ -208,7 +223,7 @@ for enc in crlf bom bom-crlf utf16le utf16be; do
     encode "$enc" < "$SB/plain.md" > "$SB/cfg/lean-atlassian.local.md"
     out="$(run_hook)"
     assert_json "$enc settings file" "$out" || continue
-    if grep -qxF -- "- cloud_id: ENC-$enc" <<<"$(jq -r '.hookSpecificOutput.additionalContext // ""' <<<"$out")"; then
+    if grep -qxF -- "- cloud_id: ENC-$enc" <<<"$(jq -b -r '.hookSpecificOutput.additionalContext // ""' <<<"$out")"; then
         echo "ok   [$enc settings file]"
     else
         echo "FAIL [$enc settings file]: got $out"; failures=$((failures + 1))
@@ -233,7 +248,7 @@ expect_ctx() {
     local label="$1" want="$2" text="$3" out ctx
     out="$(run_hook)"
     assert_json "$label" "$out" || return
-    ctx="$(jq -r '.hookSpecificOutput.additionalContext // ""' <<<"$out")"
+    ctx="$(jq -b -r '.hookSpecificOutput.additionalContext // ""' <<<"$out")"
     if { [[ "$want" == has ]] && ! grep -qF -- "$text" <<<"$ctx"; } \
         || { [[ "$want" == lacks ]] && grep -qF -- "$text" <<<"$ctx"; }; then
         echo "FAIL [$label]: expected context to $want '$text':"; printf '%s\n' "$ctx"
@@ -266,7 +281,7 @@ write_body
 expect_ctx "no sprint section" lacks "current sprint"
 write_body "$SECTION" "- board: 7" "- sprint: Sprint 9" "- id: 123" "- ends: 2999-12-31"
 out="$(CLAUDE_PROJECT_DIR="$SB/proj" CLAUDE_CONFIG_DIR="$SB/cfg" "$HOOK" SubagentStart)"
-if assert_json "subagent sprint" "$out" && grep -qF -- "- current sprint: Sprint 9, id 123" <<<"$(jq -r '.hookSpecificOutput.additionalContext' <<<"$out")"; then
+if assert_json "subagent sprint" "$out" && grep -qF -- "- current sprint: Sprint 9, id 123" <<<"$(jq -b -r '.hookSpecificOutput.additionalContext' <<<"$out")"; then
     echo "ok   [SubagentStart carries the sprint]"
 else
     echo "FAIL [SubagentStart carries the sprint]: got $out"; failures=$((failures + 1))

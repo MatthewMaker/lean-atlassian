@@ -1,0 +1,4 @@
+# Hooks and tests run under bash, which fails on a CRLF line ending, and
+# their JSON is read by jq. Keep both LF in every checkout, Windows included.
+*.sh   text eol=lf
+*.json text eol=lf

@@ -1,0 +1,34 @@
+{
+  "captured": "2026-12-10",
+  "tools": {
+    "createJiraIssue": {
+      "assignToSprint": "string",
+      "assignee": "object",
+      "cloudId": "string",
+      "contentFormat": "string",
+      "description": "string",
+      "fields": "array",
+      "issueType": "string",
+      "labels": "array",
+      "parent": "string",
+      "priority": "string",
+      "projectKey": "string",
+      "summary": "string"
+    },
+    "editJiraIssue": {
+      "actionSource": "string",
+      "additional_fields": "object",
+      "cloudId": "string",
+      "contentFormat": "string",
+      "fields": "object",
+      "inlineFileCollection": "array",
+      "inlineFileId": "array",
+      "inlineFileName": "array",
+      "issueIdOrKey": "string",
+      "rankAfterIssue": "string",
+      "rankBeforeIssue": "string",
+      "rankCustomFieldId": "integer",
+      "responseContentFormat": "string"
+    }
+  }
+}

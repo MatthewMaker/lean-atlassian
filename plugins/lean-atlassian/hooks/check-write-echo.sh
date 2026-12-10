@@ -18,9 +18,11 @@
 #             `fields` and `additional_fields` or a misspelled
 #             `additionalFields`, or an entry of create's `fields` list
 #             selected by name, id or key), must show up in the returned issue.
-#   unknown   a top-level parameter the tool doesn't have. The lists below are
-#             copied from the tools' schemas; a parameter Atlassian adds later
-#             gets a needless note until it's added here, never a block.
+#   unknown   a top-level parameter the tool doesn't have, per the snapshot of
+#             the live schemas in mcp-parameters.json. A parameter Atlassian
+#             adds later gets a needless note until the snapshot is refreshed,
+#             never a block. Without a readable snapshot this check is skipped
+#             and the other two still run.
 #   unchanged an edit of fields the response doesn't echo (custom fields,
 #             fixVersions, …) whose issue `updated` time is more than two
 #             minutes old: Jira recorded no change at all.
@@ -67,14 +69,7 @@ def requested($boxes; $name): [$boxes[] | select(has($name)) | .[$name]];
 # A name-or-object list ([{"name": "X"}] or ["X"]) as lowercase names.
 def names: [(if type == "array" then .[] else . end) | (if type == "object" then .name else . end) | strings | lc];
 
-{
-  createJiraIssue: ["assignToSprint", "assignee", "cloudId", "contentFormat", "description",
-    "fields", "issueType", "labels", "parent", "priority", "projectKey", "summary"],
-  editJiraIssue: ["actionSource", "additional_fields", "cloudId", "contentFormat", "fields",
-    "inlineFileCollection", "inlineFileId", "inlineFileName", "issueIdOrKey", "rankAfterIssue",
-    "rankBeforeIssue", "rankCustomFieldId", "responseContentFormat"]
-} as $known
-| ["assignee", "components", "labels", "priority"] as $echoed
+["assignee", "components", "labels", "priority"] as $echoed
 | ((.tool_name // "") | [capture("__(?<op>createJiraIssue|editJiraIssue)$").op] | first) as $op
 | (.tool_input // {}) as $in
 | ((.tool_response | parsed) | (try .issues.nodes[0] catch null)) as $issue
@@ -124,7 +119,7 @@ def names: [(if type == "array" then .[] else . end) | (if type == "object" then
       ] as $echo
 
     # unknown: top-level parameters the tool does not have.
-    | (($in | keys) - $known[$op]) as $unknown
+    | (if ($known[$op]? | type) == "object" then ($in | keys) - ($known[$op] | keys) else [] end) as $unknown
     | (if $unknown == [] then [] else
          ["\($op) has no parameter \($unknown | map("`\(.)`") | join(", ")); the server drops unknown parameters without an error. "
           + (if $op == "createJiraIssue"
@@ -162,8 +157,14 @@ def names: [(if type == "array" then .[] else . end) | (if type == "object" then
   end
 '
 
+# Each tool's parameters, from the schema snapshot beside this script; null
+# when it can't be read, which skips the unknown-parameter check.
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+known="$(jq -b -c '.tools | objects' "$here/mcp-parameters.json" 2>/dev/null)"
+[[ -n "$known" ]] || known=null
+
 # -b: native Windows jq.exe writes CRLF otherwise (see approve-listed-operations.sh).
-out="$(jq -b -c "$program" 2>/dev/null)" || pass
+out="$(jq -b -c --argjson known "$known" "$program" 2>/dev/null)" || pass
 [[ -n "$out" ]] || pass
 printf '%s\n' "$out"
 exit 0

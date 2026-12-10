@@ -8,6 +8,24 @@ carried the version bump in `plugin.json`.
 
 ## [Unreleased]
 
+### Changed
+
+- The write-echo hook reads each tool's parameters from
+  `hooks/mcp-parameters.json`, a dated snapshot of the live schemas, instead
+  of lists inside the script. If the file can't be read, only the
+  unknown-parameter check is skipped.
+- `.gitattributes` keeps `.sh` and `.json` files LF-only in every checkout,
+  Windows included.
+
+### Development
+
+- CI runs the hook tests on macOS (also under `/bin/bash` 3.2) and Windows
+  Git Bash as well as Ubuntu. The tests now pass `-b` to `jq`, and the write
+  echo tests no longer build JSON in a way bash 3.2 brace-expands.
+- `tests/mutants.sh` swaps each hook for one that prints garbage, does
+  nothing, or crashes, and fails unless every test script covering that hook
+  fails.
+
 ## [0.10.3] - 2026-12-10
 
 ### Fixed
