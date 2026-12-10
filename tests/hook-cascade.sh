@@ -163,13 +163,28 @@ assert_silent "no frontmatter -> {}"
 
 # 12. A project dir whose .claude IS the config dir (a session in $HOME) reads
 #     the file as global, not as a project file.
-write_settings "$SB/cfg/lean-atlassian.local.md" HOME-SESSION
-mkdir -p "$SB/home"; ln -s "$SB/cfg" "$SB/home/.claude"
-ctx="$(CLAUDE_PROJECT_DIR="$SB/home" CLAUDE_CONFIG_DIR="$SB/cfg" "$HOOK" | jq -b -r '.hookSpecificOutput.additionalContext')"
-if grep -qF -- "(loaded from $SB/cfg/lean-atlassian.local.md)" <<<"$ctx"; then
+#     Checked by the same path, and through a symlink where `ln -s` makes one:
+#     Git Bash copies the directory instead unless native symlinks are on, and
+#     a copy is rightly a project file.
+mkdir -p "$SB/home/.claude"
+write_settings "$SB/home/.claude/lean-atlassian.local.md" HOME-SESSION
+ctx="$(CLAUDE_PROJECT_DIR="$SB/home" CLAUDE_CONFIG_DIR="$SB/home/.claude" "$HOOK" | jq -b -r '.hookSpecificOutput.additionalContext')"
+if grep -qF -- "(loaded from $SB/home/.claude/lean-atlassian.local.md)" <<<"$ctx"; then
     echo "ok   [project .claude == config dir -> global]"
 else
     echo "FAIL [project .claude == config dir]: got:"; printf '%s\n' "$ctx"; failures=$((failures + 1))
+fi
+write_settings "$SB/cfg/lean-atlassian.local.md" HOME-SESSION
+mkdir -p "$SB/linked"; ln -s "$SB/cfg" "$SB/linked/.claude"
+if [[ -L "$SB/linked/.claude" ]]; then
+    ctx="$(CLAUDE_PROJECT_DIR="$SB/linked" CLAUDE_CONFIG_DIR="$SB/cfg" "$HOOK" | jq -b -r '.hookSpecificOutput.additionalContext')"
+    if grep -qF -- "(loaded from $SB/cfg/lean-atlassian.local.md)" <<<"$ctx"; then
+        echo "ok   [project .claude symlinked to config dir -> global]"
+    else
+        echo "FAIL [project .claude symlinked to config dir]: got:"; printf '%s\n' "$ctx"; failures=$((failures + 1))
+    fi
+else
+    echo "skip [project .claude symlinked to config dir]: ln -s made no symlink here"
 fi
 
 # 13. As the SubagentStart hook it emits that event, carries the settings, and
