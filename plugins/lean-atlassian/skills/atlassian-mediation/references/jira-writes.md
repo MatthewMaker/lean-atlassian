@@ -27,30 +27,25 @@ with that field unset.
 | sprint | top-level `assignToSprint`, the numeric sprint id as a string |
 | `components`, `fixVersions`, `customfield_*`, anything else | the `fields` list |
 
-On `createJiraIssue`, `fields` is a **list** of entries, each with one
-selector — `name` (display name), `id`, or `key` — and a `value`. The server
-resolves names and option values, so no field lookup is needed first:
+`editJiraIssue` takes the same shapes, with fewer top-level parameters: only
+`assignee` has its own, so `summary`, `description`, `priority`, `labels` and
+the rest go in the `fields` list. It does not set the sprint at all (see
+**Sprint assignment**).
+
+On both tools, `fields` is a **list** of entries, each with one selector —
+`name` (display name), `id`, or `key` — and a `value`. The server resolves
+names and option values, so no field lookup is needed first:
 
 ```json
 [{"name": "Components", "value": [{"name": "Frontend"}]},
  {"id": "customfield_10010", "value": 8}]
 ```
 
-`createJiraIssue` has no `additional_fields`; the server removed it, and an
-`additional_fields` sent there now goes the way of any unknown parameter.
+A `null` value clears a field on an edit; to unassign, use
+`{"name": "Assignee", "value": null}`.
 
-`editJiraIssue` is shaped differently. Its `fields` is an **object** of raw
-Jira shapes, where assignee is `{"accountId": …}`, and it also takes a
-snake_case `additional_fields` object keyed by field name or `customfield_*`
-id. It does not set the sprint at all (see **Sprint assignment**):
-
-```json
-{"assignee": {"accountId": "…"}, "components": [{"name": "Frontend"}]}
-```
-
-The tool's description says `fields` accepts a bare accountId for assignee.
-It doesn't: the edit reports success and leaves the assignee unchanged. A bare
-accountId does work under `additional_fields`.
+Neither tool has `additional_fields`; the server removed it, and one sent now
+goes the way of any unknown parameter.
 
 Getting this wrong is not hypothetical. Under the v1 server, a batch of issues
 created with a camelCase `additionalFields` and a nested `assignee` came back
@@ -140,7 +135,7 @@ or `"active"`.
   reports `sprintAssignment.assigned`. If it is `false`, the issue was still
   created — don't create it again; move it with `transitionJiraIssue` below.
 - **Existing issue**: call `transitionJiraIssue` with `issueIdOrKey` and
-  `sprintId: <id>` (an integer). The session-start context names the current
+  `sprint: {"id": "<id>"}` (the id as a string). The session-start context names the current
   sprint's id when the settings file caches it (see **Current sprint** below).
   When that line says the cache expired, or there's no line, refresh the cache
   first. No workflow transition is needed alongside it.
@@ -160,7 +155,7 @@ resolution rather than setting it; don't follow it. Instead:
 1. Transition with no `fields`. A Done-category transition usually sets
    resolution `Done` by itself, so plain Done needs nothing more.
 2. For any other resolution, follow up with `editJiraIssue` and
-   `fields: {"resolution": {"name": "Won't Do"}}`.
+   `fields: [{"name": "Resolution", "value": {"name": "Won't Do"}}]`.
 
 ### Descriptions and comments
 

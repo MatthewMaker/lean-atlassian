@@ -82,11 +82,11 @@ expect_silent() {
 
 # --- Silent failures seen live ------------------------------------------------
 
-# The bare string under `fields` left the assignee null,
-# and `updated` didn't move.
+# The bare string under an object `fields` left the assignee null, and
+# `updated` didn't move. Seen before editJiraIssue's `fields` became a list.
 expect_note "edit: bare-string assignee in fields" \
     "$(payload editJiraIssue '{"issueIdOrKey": "PROJ-1", "fields": {"assignee": "'"$ME"'"}}' '{}' 600 cst)" \
-    "assignee: asked for $ME, but it is unset" '{"accountId": "…"}'
+    "assignee: asked for $ME, but it is unset" "\`assignee\` is a top-level parameter"
 
 # The same with a valid field alongside: labels saved and `updated` moved, so
 # only the echo comparison catches the assignee.
@@ -110,6 +110,11 @@ expect_note "create: additional_fields no longer exists" \
     "$(payload createJiraIssue '{"projectKey": "PROJ", "summary": "s", "issueType": "Task", "additional_fields": {"components": [{"name": "Server"}]}}')" \
     "components: server missing" "no parameter \`additional_fields\`" "go in the \`fields\` list"
 
+# editJiraIssue lost `additional_fields` in a later server update.
+expect_note "edit: additional_fields no longer exists" \
+    "$(payload editJiraIssue '{"issueIdOrKey": "PROJ-1", "additional_fields": {"components": [{"name": "Server"}]}}')" \
+    "components: server missing" "no parameter \`additional_fields\`" "go in the \`fields\` list"
+
 # --- Drops inside create's `fields` list ----------------------------------------
 # Not live repros: no drop through the list has been seen yet. These pin that
 # the list's entries are compared at all, whichever selector they use.
@@ -125,14 +130,14 @@ expect_note "create: labels by key in fields list not applied" \
     "labels: x missing"
 expect_note "create: {id} assignee not applied" \
     "$(payload createJiraIssue '{"projectKey": "PROJ", "summary": "s", "issueType": "Task", "assignee": {"id": "'"$ME"'"}}')" \
-    "assignee: asked for $ME, but it is unset" "fix it with editJiraIssue" '{"accountId": "…"}'
+    "assignee: asked for $ME, but it is unset" "fix it with editJiraIssue" "\`assignee\` is a top-level parameter"
 
 # A field the response doesn't echo, on an edit that changed nothing.
 expect_note "edit: non-echoed field, updated left behind" \
     "$(payload editJiraIssue '{"issueIdOrKey": "PROJ-1", "fields": {"customfield_10010": 3}}' '{}' 600)" \
     "no change recorded" "customfield_10010"
 expect_note "edit: -0600 offset parsed" \
-    "$(payload editJiraIssue '{"issueIdOrKey": "PROJ-1", "additional_fields": {"Story Points": 3}}' '{}' 600 cst)" \
+    "$(payload editJiraIssue '{"issueIdOrKey": "PROJ-1", "fields": [{"name": "Story Points", "value": 3}]}' '{}' 600 cst)" \
     "no change recorded" "Story Points"
 
 expect_note "edit: clearing the assignee didn't" \
@@ -143,10 +148,10 @@ expect_note "edit: clearing the assignee didn't" \
 
 expect_silent "edit: object-form assignee" \
     "$(payload editJiraIssue '{"issueIdOrKey": "PROJ-1", "fields": {"assignee": {"accountId": "'"$ME"'"}}}' '{"assignee": '"$ME_OBJ"'}')"
-expect_silent "edit: bare string in additional_fields" \
-    "$(payload editJiraIssue '{"issueIdOrKey": "PROJ-1", "additional_fields": {"assignee": "'"$ME"'"}}' '{"assignee": '"$ME_OBJ"'}')"
+expect_silent "edit: top-level assignee by id" \
+    "$(payload editJiraIssue '{"issueIdOrKey": "PROJ-1", "assignee": {"id": "'"$ME"'"}}' '{"assignee": '"$ME_OBJ"'}')"
 expect_silent "edit: assignee by email" \
-    "$(payload editJiraIssue '{"issueIdOrKey": "PROJ-1", "additional_fields": {"assignee": "ALICE@example.com"}}' '{"assignee": '"$ME_OBJ"'}')"
+    "$(payload editJiraIssue '{"issueIdOrKey": "PROJ-1", "assignee": {"name": "ALICE@example.com"}}' '{"assignee": '"$ME_OBJ"'}')"
 expect_silent "create: everything in its place" \
     "$(payload createJiraIssue '{"projectKey": "PROJ", "summary": "s", "issueType": "Task", "assignee": {"id": "'"$ME"'"}, "labels": ["a"], "priority": "High", "assignToSprint": "active", "fields": [{"name": "Components", "value": [{"name": "server"}]}, {"id": "customfield_10010", "value": 3}]}' \
         '{"assignee": '"$ME_OBJ"', "labels": ["a"], "priority": {"name": "High"}, "components": [{"name": "Server"}]}')"
@@ -156,6 +161,8 @@ expect_silent "edit: non-echoed field, updated just now" \
     "$(payload editJiraIssue '{"issueIdOrKey": "PROJ-1", "fields": {"customfield_10010": 3}}' '{}' 3)"
 expect_silent "edit: echoed field already held the value" \
     "$(payload editJiraIssue '{"issueIdOrKey": "PROJ-1", "fields": {"labels": ["x"]}}' '{"labels": ["x"]}' 600)"
+expect_silent "edit: echoed field in the list already held the value" \
+    "$(payload editJiraIssue '{"issueIdOrKey": "PROJ-1", "fields": [{"name": "Labels", "value": ["x"]}]}' '{"labels": ["x"]}' 600)"
 expect_silent "edit: rank only" \
     "$(payload editJiraIssue '{"issueIdOrKey": "PROJ-1", "rankBeforeIssue": "PROJ-2"}' '{}' 600)"
 

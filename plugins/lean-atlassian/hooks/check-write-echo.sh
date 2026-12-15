@@ -4,8 +4,8 @@
 # reported success but didn't apply everything they were asked to.
 #
 # The Atlassian MCP server drops a field it can't place without an error:
-# an unknown top-level parameter is ignored, and editJiraIssue ignores a
-# bare-string assignee under `fields`. The call still returns the issue, so
+# an unknown top-level parameter, such as a `components` or the removed
+# `additional_fields`, is ignored. The call still returns the issue, so
 # nothing looks wrong. createJiraIssue and editJiraIssue both return the
 # issue's default fields, though, and this hook compares them with what was
 # requested. When something is missing it adds a note for Claude next to the
@@ -14,10 +14,9 @@
 # Three checks, each reported as one line of the note:
 #
 #   echo      assignee, components, labels and priority, wherever in the input
-#             they were put (top level, an object container such as edit's
-#             `fields` and `additional_fields` or a misspelled
-#             `additionalFields`, or an entry of create's `fields` list
-#             selected by name, id or key), must show up in the returned issue.
+#             they were put (top level, an object container such as a
+#             mistaken `additional_fields` or `additionalFields`, or an
+#             entry of the `fields` list selected by name, id or key), must show up in the returned issue.
 #   unknown   a top-level parameter the tool doesn't have, per the snapshot of
 #             the live schemas in mcp-parameters.json. A parameter Atlassian
 #             adds later gets a needless note until the snapshot is refreshed,
@@ -79,7 +78,7 @@ def names: [(if type == "array" then .[] else . end) | (if type == "object" then
     $issue.key as $key
     | $issue.fields as $f
     # Objects that may hold a requested field: the input, every object in
-    # it, and each entry of a createJiraIssue `fields` list as
+    # it, and each entry of the `fields` list as
     # {selector: value}.
     | ([$in] + [$in[] | objects]
        + [$in.fields | arrays | .[] | objects
@@ -122,14 +121,13 @@ def names: [(if type == "array" then .[] else . end) | (if type == "object" then
     | (if ($known[$op]? | type) == "object" then ($in | keys) - ($known[$op] | keys) else [] end) as $unknown
     | (if $unknown == [] then [] else
          ["\($op) has no parameter \($unknown | map("`\(.)`") | join(", ")); the server drops unknown parameters without an error. "
-          + (if $op == "createJiraIssue"
-             then "Fields with no top-level parameter go in the `fields` list, as {\"name\": …, \"value\": …} entries."
-             else "Fields go inside `additional_fields` or `fields`." end)]
+          + "Fields with no top-level parameter go in the `fields` list, as {\"name\": …, \"value\": …} entries."]
        end) as $unk
 
     # unchanged: an edit of non-echoed fields that left `updated` behind.
     | (if $op == "editJiraIssue" and $echo == [] and $unk == [] then
-         ([($in.fields // {}), ($in.additional_fields // {})] | map(objects | keys[]) | unique - $echoed) as $blind
+         ([$in.fields | (objects | keys[]), (arrays | .[] | objects | (.name // .id // .key) | strings)]
+          | unique | map(select(lc as $n | $echoed | index($n) | not))) as $blind
          | ($f.updated | strings | epoch) as $t
          | if $blind != [] and $t != null and (now - $t) > 120 then
              ["no change recorded: \($key) was last updated \($f.updated), so \($blind | join(", ")) did not save. If those fields already held these values, ignore this."]
@@ -148,7 +146,7 @@ def names: [(if type == "array" then .[] else . end) | (if type == "object" then
                then "\n\nThe issue exists: fix it with editJiraIssue, and do not create it again."
                else "\n\nRetry the edit with the field placement in references/jira-writes.md (atlassian-mediation skill)." end)
             + (if any($echo[]; startswith("assignee:"))
-               then " In editJiraIssue, assignee under `fields` takes {\"accountId\": \"…\"}; under `additional_fields`, a bare accountId works."
+               then " In editJiraIssue, `assignee` is a top-level parameter: {\"id\": \"<accountId>\"}, or {\"name\": …} with an email or display name."
                else "" end)
           )
         }

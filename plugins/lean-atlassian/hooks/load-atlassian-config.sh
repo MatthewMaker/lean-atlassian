@@ -128,7 +128,7 @@ sprint_line() {
     elif [[ "$now" > "$ends" ]]; then
         printf '%s' "- current sprint: expired (${name:-id $id} ended ${ends}); ${refresh}"
     else
-        printf '%s' "- current sprint: ${name:-unnamed}, id ${id} (board ${board:-unknown}, ends ${ends}). Use the id as transitionJiraIssue's sprintId; createJiraIssue takes assignToSprint: \"active\"."
+        printf '%s' "- current sprint: ${name:-unnamed}, id ${id} (board ${board:-unknown}, ends ${ends}). For transitionJiraIssue pass sprint: {\"id\": \"${id}\"}; createJiraIssue takes assignToSprint: \"active\"."
     fi
 }
 

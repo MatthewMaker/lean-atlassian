@@ -8,6 +8,21 @@ carried the version bump in `plugin.json`.
 
 ## [Unreleased]
 
+## [0.10.4] - 2026-12-15
+
+### Fixed
+
+- The Atlassian MCP server changed `editJiraIssue`: `assignee` is now a
+  top-level object, `fields` is a list of `{name|id|key, value}` entries, and
+  `additional_fields` is gone. The write-echo hook no longer flags a correct
+  top-level `assignee`, flags `additional_fields` instead, reads the `fields`
+  list in its "no change recorded" check, and gives advice that matches.
+- `transitionJiraIssue` now takes `sprint` (`{"id": …}`) and `targetStatus` or
+  `transition` in place of `sprintId` and `transitionId`. The session-start
+  line for the current sprint says so.
+- `references/jira-writes.md` and `references/mcp-tools-reference.md` describe
+  the new shapes.
+
 ### Changed
 
 - The write-echo hook reads each tool's parameters from
