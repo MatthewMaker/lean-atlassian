@@ -50,8 +50,8 @@ paging is at `.issues.pageInfo` — pass `endCursor` as `nextPageToken` while
 |------|---------|-----------|
 | `getJiraIssue` | Fetch a single issue | `cloudId`, `issueIdOrKey`, `view` (`compact` default; `evidence` adds issue links and custom fields) |
 | `createJiraIssue` | Create an issue | `cloudId`, `projectKey`, `summary`, `issueType`; top-level `assignee` (`{"id": accountId}` or `{"name": email or display name}`), `priority`, `labels`, `parent`, `assignToSprint` (sprint id, exact sprint name, or `"active"`); components/fixVersions/custom fields in the `fields` list (`[{"name"|"id"|"key": …, "value": …}]`) |
-| `editJiraIssue` | Edit issue fields | `cloudId`, `issueIdOrKey`, `additional_fields` (object keyed by field name or id) and/or `fields` (raw Jira shapes, assignee included as `{"accountId": …}`); multi-value fields are replaced, not appended |
-| `transitionJiraIssue` | Change status and/or sprint | `cloudId`, `issueIdOrKey`, `transitionId` or `transitionName`, `sprintId` (integer), `assignToBacklog` |
+| `editJiraIssue` | Edit issue fields | `cloudId`, `issueIdOrKey`; top-level `assignee` (as for create); every other field in the `fields` list (`[{"name"|"id"|"key": …, "value": …}]`); multi-value fields are replaced, not appended |
+| `transitionJiraIssue` | Change status and/or sprint | `cloudId`, `issueIdOrKey`, `targetStatus` (`{"name": status}`) or `transition` (`{"name": …}` or `{"id": …}`), `sprint` (`{"id": "<sprint id>"}`), `assignToBacklog` |
 | `addOrEditJiraIssueComment` | Add a comment, or edit one by `commentId` | `cloudId`, `issueIdOrKey`, `commentBody` (markdown) |
 
 An unknown top-level parameter is silently ignored, not rejected — a field in

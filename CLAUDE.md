@@ -144,14 +144,14 @@ through `executeRead`/`executeWrite`/`executeDestructive` with a top-level
   top-level; components/fixVersions/`customfield_*` go in `fields`, a list of
   `{name|id|key, value}` entries. It no longer has
   `additional_fields`.
-- `editJiraIssue`: a snake_case `additional_fields` object, or raw Jira shapes inside
-  `fields`, assignee included: `fields.assignee` must be `{"accountId": …}`.
-  A bare accountId there is ignored, though the tool description says it's
-  accepted; under `additional_fields` it works. It doesn't move sprints or change status —
-  `transitionJiraIssue` does both (`sprintId`, `transitionId`).
+- `editJiraIssue`: `assignee` is top-level, as on create; everything else goes
+  in the same kind of `fields` list. It no longer has `additional_fields`
+  either. It doesn't move sprints or change status — `transitionJiraIssue` does
+  both (`sprint`, and `targetStatus` or `transition`).
 - Sprints take the numeric sprint id, not the sprint number.
   `createJiraIssue`'s `assignToSprint` also takes the exact sprint name or
-  `"active"`; `transitionJiraIssue`'s `sprintId` takes only the id.
+  `"active"`; `transitionJiraIssue`'s `sprint` takes
+  `{"id": "<id>"}`, or `{"name": …}` with `board` alongside.
 - `searchJiraIssuesUsingJql` honours `fields` and `maxResults` (default 50,
   max 100). Issues are at `.issues.nodes[]`, paging at `.issues.pageInfo`
   (`endCursor` → `nextPageToken`). A large result can still overflow; the

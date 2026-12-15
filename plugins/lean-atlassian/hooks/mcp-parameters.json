@@ -1,5 +1,5 @@
 {
-  "captured": "2026-12-10",
+  "captured": "2026-12-15",
   "tools": {
     "createJiraIssue": {
       "assignToSprint": "string",
@@ -17,10 +17,10 @@
     },
     "editJiraIssue": {
       "actionSource": "string",
-      "additional_fields": "object",
+      "assignee": "object",
       "cloudId": "string",
       "contentFormat": "string",
-      "fields": "object",
+      "fields": "array",
       "inlineFileCollection": "array",
       "inlineFileId": "array",
       "inlineFileName": "array",
