@@ -24,7 +24,7 @@ with that field unset.
 | assignee | top-level `assignee`, an object: `{"id": "<accountId>"}`, or `{"name": "<email or display name>"}` |
 | `priority` | top-level, by name (`"High"`) |
 | `labels` | top-level, a list of strings |
-| sprint | top-level `assignToSprint`, the numeric sprint id as a string |
+| sprint | top-level `sprint`, an object: `{"id": "<sprint id>"}`, `{"name": "<exact sprint name>"}`, or `{"state": "active"}` |
 | `components`, `fixVersions`, `customfield_*`, anything else | the `fields` list |
 
 `editJiraIssue` takes the same shapes, with fewer top-level parameters: only
@@ -128,10 +128,10 @@ list for `labels` and `components`. Status and sprint changes go through
 ### Sprint assignment
 
 Sprints are addressed by the sprint's **numeric id**, **not** the sprint
-number. `createJiraIssue`'s `assignToSprint` also accepts the exact sprint name
-or `"active"`.
+number. `createJiraIssue`'s `sprint` also accepts `{"name": "<exact sprint
+name>"}` or `{"state": "active"}`.
 
-- **New issue**: pass `assignToSprint: "<id>"` to `createJiraIssue`. The response
+- **New issue**: pass `sprint: {"id": "<id>"}` to `createJiraIssue`. The response
   reports `sprintAssignment.assigned`. If it is `false`, the issue was still
   created — don't create it again; move it with `transitionJiraIssue` below.
 - **Existing issue**: call `transitionJiraIssue` with `issueIdOrKey` and
@@ -141,8 +141,14 @@ or `"active"`.
   first. No workflow transition is needed alongside it.
   `assignToBacklog: true` moves it out of a sprint instead.
 
-Sprint moves haven't been seen to fail on either path, so don't read the issue
-back to confirm one.
+- **Sub-task**: skip the sprint. Jira gives a sub-task its parent's sprint, and
+  a sprint passed on create or on `transitionJiraIssue` returns success and
+  changes nothing. To change it, move the parent.
+
+Other sprint moves haven't been seen to fail on either path, so don't read the
+issue back to confirm one. Don't confirm one with a JQL `sprint = <id>` search
+right after creating an issue either: the search index lags, and a new issue
+can be missing from every search for a while.
 
 ### Resolutions
 

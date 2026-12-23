@@ -260,6 +260,10 @@ SECTION='## Current sprint (auto-maintained)'
 
 write_body "$SECTION" "" "- board: 7" "- sprint: Sprint 9" "- id: 123" "- ends: 2999-01-01T06:00:00.000Z"
 expect_ctx "sprint current (timestamp)" has "- current sprint: Sprint 9, id 123 (board 7, ends 2999-01-01T06:00:00)."
+expect_ctx "sprint line: transition takes the id" has 'For transitionJiraIssue pass sprint: {"id": "123"}'
+expect_ctx "sprint line: create takes the same object" has 'createJiraIssue takes the same sprint object, or {"state": "active"}'
+expect_ctx "sprint line: no assignToSprint" lacks 'assignToSprint'
+expect_ctx "sprint line: sub-tasks skip the sprint" has "A sub-task takes its parent's sprint"
 write_body "$SECTION" "" "- board: 7" "- sprint: Sprint 8" "- id: 122" "- ends: 2000-01-01T06:00:00.000Z"
 expect_ctx "sprint expired (timestamp)" has "- current sprint: expired (Sprint 8 ended 2000-01-01T06:00:00)"
 expect_ctx "expired names the board" has 'inputs {boardId: "7", includeIssues: false}'

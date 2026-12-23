@@ -1,8 +1,7 @@
 {
-  "captured": "2026-12-15",
+  "captured": "2026-12-23",
   "tools": {
     "createJiraIssue": {
-      "assignToSprint": "string",
       "assignee": "object",
       "cloudId": "string",
       "contentFormat": "string",
@@ -13,6 +12,7 @@
       "parent": "string",
       "priority": "string",
       "projectKey": "string",
+      "sprint": "object",
       "summary": "string"
     },
     "editJiraIssue": {

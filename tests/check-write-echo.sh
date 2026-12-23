@@ -110,6 +110,11 @@ expect_note "create: additional_fields no longer exists" \
     "$(payload createJiraIssue '{"projectKey": "PROJ", "summary": "s", "issueType": "Task", "additional_fields": {"components": [{"name": "Server"}]}}')" \
     "components: server missing" "no parameter \`additional_fields\`" "go in the \`fields\` list"
 
+# createJiraIssue's `assignToSprint` became a `sprint` object (2026-12-23).
+expect_note "create: assignToSprint no longer exists" \
+    "$(payload createJiraIssue '{"projectKey": "PROJ", "summary": "s", "issueType": "Task", "assignToSprint": "active"}')" \
+    "no parameter \`assignToSprint\`"
+
 # editJiraIssue lost `additional_fields` in a later server update.
 expect_note "edit: additional_fields no longer exists" \
     "$(payload editJiraIssue '{"issueIdOrKey": "PROJ-1", "additional_fields": {"components": [{"name": "Server"}]}}')" \
@@ -153,8 +158,16 @@ expect_silent "edit: top-level assignee by id" \
 expect_silent "edit: assignee by email" \
     "$(payload editJiraIssue '{"issueIdOrKey": "PROJ-1", "assignee": {"name": "ALICE@example.com"}}' '{"assignee": '"$ME_OBJ"'}')"
 expect_silent "create: everything in its place" \
-    "$(payload createJiraIssue '{"projectKey": "PROJ", "summary": "s", "issueType": "Task", "assignee": {"id": "'"$ME"'"}, "labels": ["a"], "priority": "High", "assignToSprint": "active", "fields": [{"name": "Components", "value": [{"name": "server"}]}, {"id": "customfield_10010", "value": 3}]}' \
+    "$(payload createJiraIssue '{"projectKey": "PROJ", "summary": "s", "issueType": "Task", "assignee": {"id": "'"$ME"'"}, "labels": ["a"], "priority": "High", "sprint": {"state": "active"}, "fields": [{"name": "Components", "value": [{"name": "server"}]}, {"id": "customfield_10010", "value": 3}]}' \
         '{"assignee": '"$ME_OBJ"', "labels": ["a"], "priority": {"name": "High"}, "components": [{"name": "Server"}]}')"
+# Live, 2026-12-23: a sub-task created with a sprint by id. While the snapshot
+# still listed `assignToSprint`, the hook called `sprint` an unknown parameter.
+expect_silent "create: sub-task with sprint by id" \
+    "$(payload createJiraIssue '{"projectKey": "PROJ", "summary": "s", "issueType": "Sub-task", "parent": "PROJ-2", "assignee": {"id": "'"$ME"'"}, "sprint": {"id": "123"}, "description": "d"}' '{"assignee": '"$ME_OBJ"'}')"
+for form in '{"name": "Sprint 9"}' '{"state": "active"}'; do
+    expect_silent "create: sprint as $form" \
+        "$(payload createJiraIssue '{"projectKey": "PROJ", "summary": "s", "issueType": "Task", "sprint": '"$form"'}')"
+done
 expect_silent "create: assignee by name" \
     "$(payload createJiraIssue '{"projectKey": "PROJ", "summary": "s", "issueType": "Task", "assignee": {"name": "alice@example.com"}}' '{"assignee": '"$ME_OBJ"'}')"
 expect_silent "edit: non-echoed field, updated just now" \
@@ -204,6 +217,42 @@ for op in createJiraIssue editJiraIssue; do
     expect_silent "$op: every snapshot parameter accepted" \
         "$(payload "$op" "$(jq -b -c --arg op "$op" '.tools[$op] | map_values(null)' "$SNAPSHOT")")"
 done
+
+# The docs name only parameters the snapshot has. A parameter Atlassian
+# renames stays in the docs otherwise, and Claude keeps sending it: the docs
+# said `assignToSprint` after the server had changed it to `sprint`. Checked:
+# every plain `identifier` in mcp-tools-reference.md's createJiraIssue and
+# editJiraIssue rows, and in the rows of jira-writes.md's field-placement
+# table that don't send the field to the `fields` list.
+REFS="$(dirname "$HOOK")/../skills/atlassian-mediation/references"
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not expansion
+expect_doc_params() {
+    local label="$1" op="$2" rows="$3" name missing=""
+    if [[ -z "$rows" ]]; then
+        echo "FAIL [$label]: found no rows to check"; failures=$((failures + 1)); return
+    fi
+    while IFS= read -r name; do
+        jq -b -e --arg op "$op" --arg n "$name" '.tools[$op] | has($n)' "$SNAPSHOT" >/dev/null 2>&1 \
+            || missing="$missing $name"
+    done < <(printf '%s\n' "$rows" | grep -oE '`[A-Za-z_]+`' | tr -d '`' | sort -u)
+    if [[ -n "$missing" ]]; then
+        echo "FAIL [$label]: names parameters $op doesn't have:$missing"
+        failures=$((failures + 1))
+    fi
+}
+# The row for a tool, without its first cell (the tool's own name).
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not expansion
+tool_row() {
+    tr -d '\r' <"$REFS/mcp-tools-reference.md" | grep -E "^\| \`$1\` \|" | sed -E 's/^\| `[A-Za-z]+` \|//'
+}
+for op in createJiraIssue editJiraIssue; do
+    expect_doc_params "tools reference: $op row" "$op" "$(tool_row "$op")"
+done
+# shellcheck disable=SC2016  # the backticks are literal Markdown, not expansion
+expect_doc_params "jira-writes: field-placement table" createJiraIssue \
+    "$(tr -d '\r' <"$REFS/jira-writes.md" \
+        | awk '/^\| Field \| Where it goes \|/ {t = 1; next} t && !/^\|/ {exit} t' \
+        | grep -vF 'the `fields` list' | grep -vE '^\|-')"
 
 # Without a readable snapshot the unknown check is skipped; echo still runs.
 nosnap="$(mktemp -d)"
