@@ -132,7 +132,7 @@ The `SessionStart` hook reads it: until `ends` passes it tells Claude the
 sprint id; after that it tells Claude to look up the new sprint and rewrite
 the section. Claude creates the section the first time it needs a sprint id.
 Creating an issue in the current sprint doesn't need it at all
-(`assignToSprint: "active"`).
+(`sprint: {"state": "active"}`).
 
 ## Auto-approving operations
 

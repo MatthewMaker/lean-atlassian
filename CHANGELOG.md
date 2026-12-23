@@ -8,6 +8,30 @@ carried the version bump in `plugin.json`.
 
 ## [Unreleased]
 
+## [0.10.5] - 2026-12-23
+
+### Fixed
+
+- The Atlassian MCP server changed `createJiraIssue`: `assignToSprint` is now
+  `sprint`, an object (`{"id": …}`, `{"name": …}` or `{"state": "active"}`),
+  like `transitionJiraIssue`'s. The write-echo hook no longer flags a correct
+  `sprint` as an unknown parameter, and flags `assignToSprint` instead. The
+  session-start sprint line, `references/jira-writes.md`,
+  `references/mcp-tools-reference.md` and the `.example` file use the new
+  shape.
+- `references/jira-writes.md` says a sub-task takes its parent's sprint, so a
+  sprint passed for one changes nothing, and that a JQL search right after a
+  create can miss the new issue.
+
+### Development
+
+- `tests/check-write-echo.sh` fails when `references/jira-writes.md`'s
+  field-placement table or `references/mcp-tools-reference.md`'s create and
+  edit rows name a parameter the schema snapshot lacks. It also replays the
+  sub-task create the hook wrongly flagged, and accepts each form of `sprint`.
+- `tests/hook-cascade.sh` checks what the session-start sprint line tells
+  Claude about `createJiraIssue`.
+
 ## [0.10.4] - 2026-12-15
 
 ### Fixed

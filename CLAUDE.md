@@ -140,7 +140,7 @@ through `executeRead`/`executeWrite`/`executeDestructive` with a top-level
   despite its schemas declaring `additionalProperties: false`. A field in the
   wrong place is left unset with no error.
 - `createJiraIssue`: `issueType`, `assignee` (`{"id": accountId}` or
-  `{"name": …}`), `priority`, `labels`, `parent`, and `assignToSprint` are
+  `{"name": …}`), `priority`, `labels`, `parent`, and `sprint` are
   top-level; components/fixVersions/`customfield_*` go in `fields`, a list of
   `{name|id|key, value}` entries. It no longer has
   `additional_fields`.
@@ -149,9 +149,10 @@ through `executeRead`/`executeWrite`/`executeDestructive` with a top-level
   either. It doesn't move sprints or change status — `transitionJiraIssue` does
   both (`sprint`, and `targetStatus` or `transition`).
 - Sprints take the numeric sprint id, not the sprint number.
-  `createJiraIssue`'s `assignToSprint` also takes the exact sprint name or
-  `"active"`; `transitionJiraIssue`'s `sprint` takes
-  `{"id": "<id>"}`, or `{"name": …}` with `board` alongside.
+  Both `createJiraIssue` and `transitionJiraIssue` take a `sprint` object:
+  `{"id": "<id>"}` or `{"name": …}`; create also takes
+  `{"state": "active"}`, transition needs `board` beside a name. A sub-task
+  takes its parent's sprint: either call returns success and changes nothing.
 - `searchJiraIssuesUsingJql` honours `fields` and `maxResults` (default 50,
   max 100). Issues are at `.issues.nodes[]`, paging at `.issues.pageInfo`
   (`endCursor` → `nextPageToken`). A large result can still overflow; the
@@ -166,7 +167,10 @@ through `executeRead`/`executeWrite`/`executeDestructive` with a top-level
   server, so refresh it by hand: in a session with the connector, load both
   tools' schemas (ToolSearch `select:`), rewrite the file from them with
   today's `captured` date, and read the diff. A changed parameter or type
-  means the docs above and `references/jira-writes.md` need a look too.
+  means the docs above and `references/jira-writes.md` need a look too;
+  `tests/check-write-echo.sh` fails while `references/jira-writes.md`'s
+  field-placement table or `references/mcp-tools-reference.md`'s create and
+  edit rows name a parameter the snapshot lacks.
 - `getConfluenceContent` returns HTML unless `content_format: "markdown"` is
   passed, and only a summary unless `detail` says otherwise.
 
